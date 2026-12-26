@@ -4,7 +4,7 @@
 //! This tests the Navier-Stokes solver at various Reynolds numbers.
 
 use crate::navier_stokes::NavierStokes2D;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Lid-driven cavity flow solver.
 #[derive(Clone, Serialize, Deserialize)]

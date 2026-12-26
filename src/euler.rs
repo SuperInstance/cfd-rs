@@ -6,7 +6,7 @@
 //! ∂E/∂t + ∇·((E+p)u) = 0  (energy conservation)
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// 2D Euler equation solver for compressible inviscid flow.
 #[derive(Clone, Serialize, Deserialize)]
@@ -88,7 +88,13 @@ impl EulerSolver {
     }
 
     /// Initialize a Sod shock tube (1D, placed along x-axis at mid-domain).
-    pub fn init_sod_shock_tube(&mut self, rho_left: f64, p_left: f64, rho_right: f64, p_right: f64) {
+    pub fn init_sod_shock_tube(
+        &mut self,
+        rho_left: f64,
+        p_left: f64,
+        rho_right: f64,
+        p_right: f64,
+    ) {
         let mid = self.nx / 2;
         for j in 0..self.ny {
             for i in 0..self.nx {
@@ -160,10 +166,20 @@ impl EulerSolver {
                 let kb = self.idx(i, j - 1);
                 let kt = self.idx(i, j + 1);
 
-                let avg_rho = 0.25 * (self.density[kl] + self.density[kr] + self.density[kb] + self.density[kt]);
-                let avg_mx = 0.25 * (self.momentum_x[kl] + self.momentum_x[kr] + self.momentum_x[kb] + self.momentum_x[kt]);
-                let avg_my = 0.25 * (self.momentum_y[kl] + self.momentum_y[kr] + self.momentum_y[kb] + self.momentum_y[kt]);
-                let avg_e = 0.25 * (self.energy[kl] + self.energy[kr] + self.energy[kb] + self.energy[kt]);
+                let avg_rho = 0.25
+                    * (self.density[kl] + self.density[kr] + self.density[kb] + self.density[kt]);
+                let avg_mx = 0.25
+                    * (self.momentum_x[kl]
+                        + self.momentum_x[kr]
+                        + self.momentum_x[kb]
+                        + self.momentum_x[kt]);
+                let avg_my = 0.25
+                    * (self.momentum_y[kl]
+                        + self.momentum_y[kr]
+                        + self.momentum_y[kb]
+                        + self.momentum_y[kt]);
+                let avg_e =
+                    0.25 * (self.energy[kl] + self.energy[kr] + self.energy[kb] + self.energy[kt]);
 
                 // Fluxes in x-direction
                 let flux_rho_x = mx;

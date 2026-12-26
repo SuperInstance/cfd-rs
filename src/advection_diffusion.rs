@@ -4,7 +4,7 @@
 //! using operator splitting: advection (upwind) + diffusion (central).
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Advection-diffusion solver on a 2D uniform grid.
 #[derive(Clone, Serialize, Deserialize)]
@@ -74,16 +74,32 @@ impl AdvectionDiffusionSolver {
 
     /// Compute Peclet number (ratio of advection to diffusion).
     pub fn peclet_number(&self, characteristic_length: f64) -> f64 {
-        let u_max = self.velocity_x.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
-        let v_max = self.velocity_y.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
+        let u_max = self
+            .velocity_x
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
+        let v_max = self
+            .velocity_y
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
         let vel_max = u_max.max(v_max);
         vel_max * characteristic_length / self.diffusivity.max(1e-20)
     }
 
     /// Compute stable time step.
     pub fn stable_dt(&self, cfl: f64) -> f64 {
-        let u_max = self.velocity_x.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
-        let v_max = self.velocity_y.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
+        let u_max = self
+            .velocity_x
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
+        let v_max = self
+            .velocity_y
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
         let vel_max = u_max.max(v_max).max(1e-10);
         let dt_adv = cfl * self.dx.min(self.dy) / vel_max;
         let dt_diff = 0.5 * (self.dx * self.dx * self.dy * self.dy)
@@ -120,16 +136,18 @@ impl AdvectionDiffusionSolver {
                 };
 
                 // Central diffusion
-                let laplacian = (self.phi[self.idx(i + 1, j)] - 2.0 * phi_ij + self.phi[self.idx(i - 1, j)])
+                let laplacian = (self.phi[self.idx(i + 1, j)] - 2.0 * phi_ij
+                    + self.phi[self.idx(i - 1, j)])
                     / (dx * dx)
                     + (self.phi[self.idx(i, j + 1)] - 2.0 * phi_ij + self.phi[self.idx(i, j - 1)])
-                    / (dy * dy);
+                        / (dy * dy);
 
                 // SUPG stabilization parameter
                 let vel_mag = (u * u + v * v).sqrt().max(1e-10);
                 let h = dx.min(dy);
                 let pe_h = vel_mag * h / (2.0 * d.max(1e-20));
-                let tau_supg = h / (2.0 * vel_mag) * (1.0 / (pe_h + 1e-10)).min(1.0).coth() - 1.0 / (pe_h + 1e-10).max(1e-10);
+                let tau_supg = h / (2.0 * vel_mag) * (1.0 / (pe_h + 1e-10)).min(1.0).coth()
+                    - 1.0 / (pe_h + 1e-10).max(1e-10);
 
                 // Residual-based stabilization
                 let residual = -(u * dphidx + v * dphidy) + d * laplacian;

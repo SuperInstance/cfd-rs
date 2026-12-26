@@ -1,6 +1,6 @@
 //! Reynolds number computation and flow regime classification.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Reynolds number with associated flow regime.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -95,9 +95,13 @@ impl FlowRegime {
     pub fn description(&self) -> &'static str {
         match self {
             FlowRegime::Creeping => "Viscosity-dominated flow where inertial forces are negligible",
-            FlowRegime::Laminar => "Smooth, orderly flow in parallel layers with no mixing between layers",
+            FlowRegime::Laminar => {
+                "Smooth, orderly flow in parallel layers with no mixing between layers"
+            }
             FlowRegime::Transitional => "Flow alternates between laminar and turbulent states",
-            FlowRegime::Turbulent => "Chaotic flow with strong mixing, vortices, and energy dissipation",
+            FlowRegime::Turbulent => {
+                "Chaotic flow with strong mixing, vortices, and energy dissipation"
+            }
         }
     }
 

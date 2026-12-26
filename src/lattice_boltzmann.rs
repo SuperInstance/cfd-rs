@@ -8,7 +8,7 @@
 //! Weights: w0=4/9, w1-4=1/9, w5-8=1/36
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// D2Q9 lattice velocities: (cx, cy) for each of the 9 directions.
 pub const D2Q9_VELOCITIES: [(i32, i32); 9] = [
@@ -209,8 +209,7 @@ impl LatticeBoltzmannD2Q9 {
                     } else {
                         // Bounce-back at domain boundaries
                         let opp = D2Q9_OPPOSITE[k];
-                        f_streamed[opp * nx * ny + j * nx + i] =
-                            f_new[k * nx * ny + j * nx + i];
+                        f_streamed[opp * nx * ny + j * nx + i] = f_new[k * nx * ny + j * nx + i];
                     }
                 }
             }

@@ -5,7 +5,7 @@
 //! - Velocity potential φ: u = ∂φ/∂x, v = ∂φ/∂y (irrotational flow)
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Stream function representation for 2D incompressible flow.
 #[derive(Clone, Serialize, Deserialize)]
@@ -41,7 +41,13 @@ impl StreamFunction {
     }
 
     /// Initialize from velocity field by integrating u = ∂ψ/∂y.
-    pub fn from_velocity_u(u: &DVector<f64>, nx: usize, ny: usize, length_x: f64, length_y: f64) -> Self {
+    pub fn from_velocity_u(
+        u: &DVector<f64>,
+        nx: usize,
+        ny: usize,
+        length_x: f64,
+        length_y: f64,
+    ) -> Self {
         let mut sf = Self::new(nx, ny, length_x, length_y);
         let dy = sf.dy;
         // Integrate along y: ψ(i, j+1) = ψ(i, j) + u(i, j) * dy
@@ -65,14 +71,16 @@ impl StreamFunction {
             for i in 0..self.nx {
                 let k = self.idx(i, j);
                 // u = ∂ψ/∂y
-                u[k] = (self.psi[self.idx(i, j + 1)] - self.psi[self.idx(i, j - 1)]) / (2.0 * self.dy);
+                u[k] =
+                    (self.psi[self.idx(i, j + 1)] - self.psi[self.idx(i, j - 1)]) / (2.0 * self.dy);
             }
         }
         for j in 0..self.ny {
             for i in 1..self.nx - 1 {
                 let k = self.idx(i, j);
                 // v = -∂ψ/∂x
-                v[k] = -(self.psi[self.idx(i + 1, j)] - self.psi[self.idx(i - 1, j)]) / (2.0 * self.dx);
+                v[k] = -(self.psi[self.idx(i + 1, j)] - self.psi[self.idx(i - 1, j)])
+                    / (2.0 * self.dx);
             }
         }
 
@@ -125,8 +133,7 @@ impl StreamFunction {
                 let y = j as f64 * self.dy;
                 let r = ((x - xc) * (x - xc) + (y - yc) * (y - yc)).sqrt().max(0.01);
                 let idx = self.idx(i, j);
-                self.psi[idx] =
-                    -gamma / (2.0 * std::f64::consts::PI) * r.ln() + u_inf * y;
+                self.psi[idx] = -gamma / (2.0 * std::f64::consts::PI) * r.ln() + u_inf * y;
             }
         }
     }
@@ -173,15 +180,15 @@ impl VelocityPotential {
         for j in 0..self.ny {
             for i in 1..self.nx - 1 {
                 let k = self.idx(i, j);
-                u[k] = (self.phi[self.idx(i + 1, j)] - self.phi[self.idx(i - 1, j)])
-                    / (2.0 * self.dx);
+                u[k] =
+                    (self.phi[self.idx(i + 1, j)] - self.phi[self.idx(i - 1, j)]) / (2.0 * self.dx);
             }
         }
         for j in 1..self.ny - 1 {
             for i in 0..self.nx {
                 let k = self.idx(i, j);
-                v[k] = (self.phi[self.idx(i, j + 1)] - self.phi[self.idx(i, j - 1)])
-                    / (2.0 * self.dy);
+                v[k] =
+                    (self.phi[self.idx(i, j + 1)] - self.phi[self.idx(i, j - 1)]) / (2.0 * self.dy);
             }
         }
         (u, v)
@@ -226,7 +233,7 @@ impl VelocityPotential {
                     / (self.dx * self.dx)
                     + (self.phi[self.idx(i, j + 1)] - 2.0 * self.phi[k]
                         + self.phi[self.idx(i, j - 1)])
-                    / (self.dy * self.dy);
+                        / (self.dy * self.dy);
             }
         }
         lap
