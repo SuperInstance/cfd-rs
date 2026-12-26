@@ -1,10 +1,10 @@
-//! Advection-diffusion equation solver with stabilization.
+//! Advection-diffusion equation solver.
 //!
 //! Solves ∂φ/∂t + u·∇φ = D·∇²φ
 //! using operator splitting: advection (upwind) + diffusion (central).
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Advection-diffusion solver on a 2D uniform grid.
 #[derive(Clone, Serialize, Deserialize)]
@@ -38,8 +38,8 @@ impl AdvectionDiffusionSolver {
             diffusivity,
             nx,
             ny,
-            dx: length_x / (nx - 1).max(1) as f64,
-            dy: length_y / (ny - 1).max(1) as f64,
+            dx: length_x / nx.saturating_sub(1).max(1) as f64,
+            dy: length_y / ny.saturating_sub(1).max(1) as f64,
             length_x,
             length_y,
             time: 0.0,
@@ -74,25 +74,44 @@ impl AdvectionDiffusionSolver {
 
     /// Compute Peclet number (ratio of advection to diffusion).
     pub fn peclet_number(&self, characteristic_length: f64) -> f64 {
-        let u_max = self.velocity_x.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
-        let v_max = self.velocity_y.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
+        let u_max = self
+            .velocity_x
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
+        let v_max = self
+            .velocity_y
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
         let vel_max = u_max.max(v_max);
         vel_max * characteristic_length / self.diffusivity.max(1e-20)
     }
 
     /// Compute stable time step.
     pub fn stable_dt(&self, cfl: f64) -> f64 {
-        let u_max = self.velocity_x.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
-        let v_max = self.velocity_y.iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()));
-        let vel_max = u_max.max(v_max).max(1e-10);
-        let dt_adv = cfl * self.dx.min(self.dy) / vel_max;
-        let dt_diff = 0.5 * (self.dx * self.dx * self.dy * self.dy)
-            / (self.diffusivity.max(1e-20) * (self.dx * self.dx + self.dy * self.dy));
-        dt_adv.min(dt_diff)
+        let u_max = self
+            .velocity_x
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
+        let v_max = self
+            .velocity_y
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()));
+        // Advective and diffusive rates of the explicit step add up.
+        let spread = 2.0 * self.diffusivity * (self.dx.powi(-2) + self.dy.powi(-2));
+        let carry = u_max / self.dx + v_max / self.dy;
+        1.0 / (carry / cfl + spread).max(1e-10)
     }
 
-    /// Advance one step with upwind advection + central diffusion + SUPG stabilization.
+    /// Advance one step with upwind advection and central diffusion.
+    /// Grids smaller than 3 by 3 have no interior and are left as they are.
     pub fn step(&mut self, dt: f64) {
+        if self.nx < 3 || self.ny < 3 {
+            return;
+        }
         let nx = self.nx;
         let ny = self.ny;
         let dx = self.dx;
@@ -120,22 +139,13 @@ impl AdvectionDiffusionSolver {
                 };
 
                 // Central diffusion
-                let laplacian = (self.phi[self.idx(i + 1, j)] - 2.0 * phi_ij + self.phi[self.idx(i - 1, j)])
+                let laplacian = (self.phi[self.idx(i + 1, j)] - 2.0 * phi_ij
+                    + self.phi[self.idx(i - 1, j)])
                     / (dx * dx)
                     + (self.phi[self.idx(i, j + 1)] - 2.0 * phi_ij + self.phi[self.idx(i, j - 1)])
-                    / (dy * dy);
+                        / (dy * dy);
 
-                // SUPG stabilization parameter
-                let vel_mag = (u * u + v * v).sqrt().max(1e-10);
-                let h = dx.min(dy);
-                let pe_h = vel_mag * h / (2.0 * d.max(1e-20));
-                let tau_supg = h / (2.0 * vel_mag) * (1.0 / (pe_h + 1e-10)).min(1.0).coth() - 1.0 / (pe_h + 1e-10).max(1e-10);
-
-                // Residual-based stabilization
-                let residual = -(u * dphidx + v * dphidy) + d * laplacian;
-                let supg_stab = tau_supg * vel_mag * residual;
-
-                new_phi[k] = phi_ij + dt * (-u * dphidx - v * dphidy + d * laplacian + supg_stab);
+                new_phi[k] = phi_ij + dt * (-u * dphidx - v * dphidy + d * laplacian);
             }
         }
 
@@ -173,21 +183,5 @@ impl AdvectionDiffusionSolver {
     /// Minimum value of φ.
     pub fn min_phi(&self) -> f64 {
         self.phi.iter().cloned().fold(f64::INFINITY, f64::min)
-    }
-}
-
-/// Helper trait for coth (absent from std).
-trait FloatExt {
-    fn coth(self) -> f64;
-}
-
-impl FloatExt for f64 {
-    fn coth(self) -> f64 {
-        let x = self.abs();
-        if x < 1e-4 {
-            1.0 / self + self / 3.0
-        } else {
-            (2.0 * x).exp() + 1.0 / ((2.0 * x).exp() - 1.0)
-        }
     }
 }

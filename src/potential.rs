@@ -5,7 +5,7 @@
 //! - Velocity potential φ: u = ∂φ/∂x, v = ∂φ/∂y (irrotational flow)
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Stream function representation for 2D incompressible flow.
 #[derive(Clone, Serialize, Deserialize)]
@@ -28,8 +28,8 @@ impl StreamFunction {
             psi: DVector::zeros(nx * ny),
             nx,
             ny,
-            dx: length_x / (nx - 1).max(1) as f64,
-            dy: length_y / (ny - 1).max(1) as f64,
+            dx: length_x / nx.saturating_sub(1).max(1) as f64,
+            dy: length_y / ny.saturating_sub(1).max(1) as f64,
             length_x,
             length_y,
         }
@@ -41,12 +41,18 @@ impl StreamFunction {
     }
 
     /// Initialize from velocity field by integrating u = ∂ψ/∂y.
-    pub fn from_velocity_u(u: &DVector<f64>, nx: usize, ny: usize, length_x: f64, length_y: f64) -> Self {
+    pub fn from_velocity_u(
+        u: &DVector<f64>,
+        nx: usize,
+        ny: usize,
+        length_x: f64,
+        length_y: f64,
+    ) -> Self {
         let mut sf = Self::new(nx, ny, length_x, length_y);
         let dy = sf.dy;
         // Integrate along y: ψ(i, j+1) = ψ(i, j) + u(i, j) * dy
         for i in 0..nx {
-            for j in 0..ny - 1 {
+            for j in 0..ny.saturating_sub(1) {
                 let k = sf.idx(i, j);
                 let k_next = sf.idx(i, j + 1);
                 sf.psi[k_next] = sf.psi[k] + u[k] * dy;
@@ -57,6 +63,12 @@ impl StreamFunction {
 
     /// Compute velocity components from stream function.
     pub fn velocity(&self) -> (DVector<f64>, DVector<f64>) {
+        if self.nx < 3 || self.ny < 3 {
+            return (
+                DVector::zeros(self.nx * self.ny),
+                DVector::zeros(self.nx * self.ny),
+            );
+        }
         let n = self.nx * self.ny;
         let mut u = DVector::zeros(n);
         let mut v = DVector::zeros(n);
@@ -65,14 +77,16 @@ impl StreamFunction {
             for i in 0..self.nx {
                 let k = self.idx(i, j);
                 // u = ∂ψ/∂y
-                u[k] = (self.psi[self.idx(i, j + 1)] - self.psi[self.idx(i, j - 1)]) / (2.0 * self.dy);
+                u[k] =
+                    (self.psi[self.idx(i, j + 1)] - self.psi[self.idx(i, j - 1)]) / (2.0 * self.dy);
             }
         }
         for j in 0..self.ny {
             for i in 1..self.nx - 1 {
                 let k = self.idx(i, j);
                 // v = -∂ψ/∂x
-                v[k] = -(self.psi[self.idx(i + 1, j)] - self.psi[self.idx(i - 1, j)]) / (2.0 * self.dx);
+                v[k] = -(self.psi[self.idx(i + 1, j)] - self.psi[self.idx(i - 1, j)])
+                    / (2.0 * self.dx);
             }
         }
 
@@ -81,6 +95,9 @@ impl StreamFunction {
 
     /// Compute vorticity: ω = -∇²ψ (for 2D incompressible flow).
     pub fn vorticity(&self) -> DVector<f64> {
+        if self.nx < 3 || self.ny < 3 {
+            return DVector::zeros(self.nx * self.ny);
+        }
         let n = self.nx * self.ny;
         let mut omega = DVector::zeros(n);
 
@@ -125,8 +142,7 @@ impl StreamFunction {
                 let y = j as f64 * self.dy;
                 let r = ((x - xc) * (x - xc) + (y - yc) * (y - yc)).sqrt().max(0.01);
                 let idx = self.idx(i, j);
-                self.psi[idx] =
-                    -gamma / (2.0 * std::f64::consts::PI) * r.ln() + u_inf * y;
+                self.psi[idx] = -gamma / (2.0 * std::f64::consts::PI) * r.ln() + u_inf * y;
             }
         }
     }
@@ -152,8 +168,8 @@ impl VelocityPotential {
             phi: DVector::zeros(nx * ny),
             nx,
             ny,
-            dx: length_x / (nx - 1).max(1) as f64,
-            dy: length_y / (ny - 1).max(1) as f64,
+            dx: length_x / nx.saturating_sub(1).max(1) as f64,
+            dy: length_y / ny.saturating_sub(1).max(1) as f64,
             length_x,
             length_y,
         }
@@ -166,6 +182,12 @@ impl VelocityPotential {
 
     /// Compute velocity from potential: u = ∂φ/∂x, v = ∂φ/∂y.
     pub fn velocity(&self) -> (DVector<f64>, DVector<f64>) {
+        if self.nx < 3 || self.ny < 3 {
+            return (
+                DVector::zeros(self.nx * self.ny),
+                DVector::zeros(self.nx * self.ny),
+            );
+        }
         let n = self.nx * self.ny;
         let mut u = DVector::zeros(n);
         let mut v = DVector::zeros(n);
@@ -173,15 +195,15 @@ impl VelocityPotential {
         for j in 0..self.ny {
             for i in 1..self.nx - 1 {
                 let k = self.idx(i, j);
-                u[k] = (self.phi[self.idx(i + 1, j)] - self.phi[self.idx(i - 1, j)])
-                    / (2.0 * self.dx);
+                u[k] =
+                    (self.phi[self.idx(i + 1, j)] - self.phi[self.idx(i - 1, j)]) / (2.0 * self.dx);
             }
         }
         for j in 1..self.ny - 1 {
             for i in 0..self.nx {
                 let k = self.idx(i, j);
-                v[k] = (self.phi[self.idx(i, j + 1)] - self.phi[self.idx(i, j - 1)])
-                    / (2.0 * self.dy);
+                v[k] =
+                    (self.phi[self.idx(i, j + 1)] - self.phi[self.idx(i, j - 1)]) / (2.0 * self.dy);
             }
         }
         (u, v)
@@ -215,6 +237,9 @@ impl VelocityPotential {
 
     /// Compute Laplacian ∇²φ (should be 0 for potential flow with no sources).
     pub fn laplacian(&self) -> DVector<f64> {
+        if self.nx < 3 || self.ny < 3 {
+            return DVector::zeros(self.nx * self.ny);
+        }
         let n = self.nx * self.ny;
         let mut lap = DVector::zeros(n);
 
@@ -226,7 +251,7 @@ impl VelocityPotential {
                     / (self.dx * self.dx)
                     + (self.phi[self.idx(i, j + 1)] - 2.0 * self.phi[k]
                         + self.phi[self.idx(i, j - 1)])
-                    / (self.dy * self.dy);
+                        / (self.dy * self.dy);
             }
         }
         lap

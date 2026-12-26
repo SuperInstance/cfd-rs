@@ -143,7 +143,12 @@ mod tests {
         euler.init_uniform(1.0, 0.0, 0.0, 1.0);
         let cs = euler.sound_speed();
         let expected_cs: f64 = (1.4_f64 * 1.0 / 1.0).sqrt();
-        assert!((cs[0] - expected_cs).abs() < 0.1, "cs: {}, expected: {}", cs[0], expected_cs);
+        assert!(
+            (cs[0] - expected_cs).abs() < 0.1,
+            "cs: {}, expected: {}",
+            cs[0],
+            expected_cs
+        );
     }
 
     #[test]
@@ -202,7 +207,12 @@ mod tests {
         lbm.init_equilibrium(1.0, 0.0, 0.0);
         let mass = lbm.total_mass();
         let expected = 1.0 * 20.0 * 20.0;
-        assert!((mass - expected).abs() / expected < 0.01, "Mass: {}, expected: {}", mass, expected);
+        assert!(
+            (mass - expected).abs() / expected < 0.01,
+            "Mass: {}, expected: {}",
+            mass,
+            expected
+        );
     }
 
     #[test]
@@ -585,6 +595,4 @@ mod tests {
         let mag = cavity.velocity_magnitude();
         assert_eq!(mag.len(), 100);
     }
-
-
 }

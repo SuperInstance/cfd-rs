@@ -3,8 +3,8 @@
 //! Implements finite-difference discretization of the incompressible
 //! Navier-Stokes equations for viscous fluid flow.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// 1D Navier-Stokes solver (Burgers' equation as simplified model).
 ///
@@ -29,7 +29,7 @@ impl NavierStokes1D {
         Self {
             velocity: DVector::zeros(n),
             viscosity,
-            dx: length / (n - 1) as f64,
+            dx: length / n.saturating_sub(1).max(1) as f64,
             length,
             time: 0.0,
         }
@@ -55,14 +55,17 @@ impl NavierStokes1D {
 
     /// Compute the CFL-stable time step.
     pub fn stable_dt(&self, cfl: f64) -> f64 {
-        let max_vel = self.velocity.iter().cloned().fold(0.0f64, f64::max).max(1e-10);
-        let dt_adv = cfl * self.dx / max_vel;
-        let dt_diff = 0.5 * self.dx * self.dx / self.viscosity.max(1e-20);
-        dt_adv.min(dt_diff)
+        let max_vel = self.velocity.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let carry = max_vel / self.dx;
+        let spread = 2.0 * self.viscosity / (self.dx * self.dx);
+        1.0 / (carry / cfl + spread).max(1e-10)
     }
 
     /// Advance one time step using explicit finite differences.
     pub fn step(&mut self, dt: f64) {
+        if self.velocity.len() < 3 {
+            return;
+        }
         let n = self.velocity.len();
         let mut new_vel = self.velocity.clone();
         let dx = self.dx;
@@ -108,7 +111,11 @@ impl NavierStokes1D {
 
     /// Compute kinetic energy.
     pub fn kinetic_energy(&self) -> f64 {
-        0.5 * self.velocity.iter().map(|&v: &f64| v * v * self.dx).sum::<f64>()
+        0.5 * self
+            .velocity
+            .iter()
+            .map(|&v: &f64| v * v * self.dx)
+            .sum::<f64>()
     }
 }
 
@@ -152,8 +159,8 @@ impl NavierStokes2D {
             viscosity,
             nx,
             ny,
-            dx: length_x / (nx - 1).max(1) as f64,
-            dy: length_y / (ny - 1).max(1) as f64,
+            dx: length_x / nx.saturating_sub(1).max(1) as f64,
+            dy: length_y / ny.saturating_sub(1).max(1) as f64,
             length_x,
             length_y,
             time: 0.0,
@@ -181,9 +188,11 @@ impl NavierStokes2D {
                 let x = i as f64 * self.dx;
                 let y = j as f64 * self.dy;
                 let k = self.idx(i, j);
-                self.u[k] = amplitude * (2.0 * std::f64::consts::PI * x / self.length_x).cos()
+                self.u[k] = amplitude
+                    * (2.0 * std::f64::consts::PI * x / self.length_x).cos()
                     * (2.0 * std::f64::consts::PI * y / self.length_y).sin();
-                self.v[k] = -amplitude * (2.0 * std::f64::consts::PI * x / self.length_x).sin()
+                self.v[k] = -amplitude
+                    * (2.0 * std::f64::consts::PI * x / self.length_x).sin()
                     * (2.0 * std::f64::consts::PI * y / self.length_y).cos();
             }
         }
@@ -191,6 +200,9 @@ impl NavierStokes2D {
 
     /// Compute the divergence of the velocity field.
     pub fn divergence(&self) -> DVector<f64> {
+        if self.nx < 3 || self.ny < 3 {
+            return DVector::zeros(self.nx * self.ny);
+        }
         let n = self.nx * self.ny;
         let mut div = DVector::zeros(n);
         let dx = self.dx;
@@ -209,11 +221,17 @@ impl NavierStokes2D {
 
     /// Compute max divergence (should be ~0 for incompressible flow).
     pub fn max_divergence(&self) -> f64 {
-        self.divergence().iter().cloned().fold(0.0f64, |a, b| a.max(b.abs()))
+        self.divergence()
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| a.max(b.abs()))
     }
 
     /// Compute vorticity ω = ∂v/∂x - ∂u/∂y.
     pub fn vorticity(&self) -> DVector<f64> {
+        if self.nx < 3 || self.ny < 3 {
+            return DVector::zeros(self.nx * self.ny);
+        }
         let n = self.nx * self.ny;
         let mut omega = DVector::zeros(n);
         let dx = self.dx;
@@ -245,8 +263,8 @@ impl NavierStokes2D {
                     let p_right = self.pressure[self.idx(i + 1, j)];
                     let p_bottom = self.pressure[self.idx(i, j - 1)];
                     let p_top = self.pressure[self.idx(i, j + 1)];
-                    p_new[k] = ((p_right + p_left) / dx2 + (p_top + p_bottom) / dy2 - rhs[k])
-                        / coeff;
+                    p_new[k] =
+                        ((p_right + p_left) / dx2 + (p_top + p_bottom) / dy2 - rhs[k]) / coeff;
                 }
             }
             // Neumann BC (zero gradient)
@@ -264,6 +282,9 @@ impl NavierStokes2D {
 
     /// Advance one time step using the projection method.
     pub fn step(&mut self, dt: f64, pressure_iters: usize) {
+        if self.nx < 3 || self.ny < 3 || dt.is_nan() || dt <= 0.0 {
+            return;
+        }
         let dx = self.dx;
         let dy = self.dy;
         let nu = self.viscosity;
@@ -290,11 +311,11 @@ impl NavierStokes2D {
                 let lap_u = (self.u[self.idx(i + 1, j)] - 2.0 * u_ij + self.u[self.idx(i - 1, j)])
                     / (dx * dx)
                     + (self.u[self.idx(i, j + 1)] - 2.0 * u_ij + self.u[self.idx(i, j - 1)])
-                    / (dy * dy);
+                        / (dy * dy);
                 let lap_v = (self.v[self.idx(i + 1, j)] - 2.0 * v_ij + self.v[self.idx(i - 1, j)])
                     / (dx * dx)
                     + (self.v[self.idx(i, j + 1)] - 2.0 * v_ij + self.v[self.idx(i, j - 1)])
-                    / (dy * dy);
+                        / (dy * dy);
 
                 u_star[k] = u_ij + dt * (-u_ij * dudx - v_ij * dudy + nu * lap_u);
                 v_star[k] = v_ij + dt * (-u_ij * dvdx - v_ij * dvdy + nu * lap_v);
@@ -320,11 +341,9 @@ impl NavierStokes2D {
         for j in 1..ny - 1 {
             for i in 1..nx - 1 {
                 let k = self.idx(i, j);
-                let dpdx =
-                    (self.pressure[self.idx(i + 1, j)] - self.pressure[self.idx(i - 1, j)])
+                let dpdx = (self.pressure[self.idx(i + 1, j)] - self.pressure[self.idx(i - 1, j)])
                     / (2.0 * dx);
-                let dpdy =
-                    (self.pressure[self.idx(i, j + 1)] - self.pressure[self.idx(i, j - 1)])
+                let dpdy = (self.pressure[self.idx(i, j + 1)] - self.pressure[self.idx(i, j - 1)])
                     / (2.0 * dy);
                 self.u[k] = u_star[k] - dt * dpdx;
                 self.v[k] = v_star[k] - dt * dpdy;
@@ -344,7 +363,12 @@ impl NavierStokes2D {
     /// Compute total kinetic energy.
     pub fn kinetic_energy(&self) -> f64 {
         let dx = self.dx * self.dy;
-        0.5 * self.u.iter().zip(self.v.iter()).map(|(&u, &v)| (u * u + v * v) * dx).sum::<f64>()
+        0.5 * self
+            .u
+            .iter()
+            .zip(self.v.iter())
+            .map(|(&u, &v)| (u * u + v * v) * dx)
+            .sum::<f64>()
     }
 
     /// Compute total mass (average density assuming unit density).

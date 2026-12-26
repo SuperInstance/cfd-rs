@@ -1,6 +1,6 @@
 //! Reynolds number computation and flow regime classification.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Reynolds number with associated flow regime.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -28,11 +28,15 @@ impl ReynoldsNumber {
 
     /// Classify the flow regime based on Reynolds number.
     pub fn regime(&self) -> FlowRegime {
-        if self.re < 1.0 {
+        // The direction of the flow does not change its regime.
+        let re = self.re.abs();
+        if re.is_nan() {
+            FlowRegime::Unknown
+        } else if re < 1.0 {
             FlowRegime::Creeping
-        } else if self.re < 2300.0 {
+        } else if re < 2300.0 {
             FlowRegime::Laminar
-        } else if self.re < 4000.0 {
+        } else if re < 4000.0 {
             FlowRegime::Transitional
         } else {
             FlowRegime::Turbulent
@@ -41,26 +45,27 @@ impl ReynoldsNumber {
 
     /// Check if flow is laminar.
     pub fn is_laminar(&self) -> bool {
-        self.re < 2300.0
+        self.re.abs() < 2300.0
     }
 
     /// Check if flow is turbulent.
     pub fn is_turbulent(&self) -> bool {
-        self.re >= 4000.0
+        self.re.abs() >= 4000.0
     }
 
     /// Estimate friction factor using Moody correlation (for pipe flow).
     pub fn friction_factor_pipe(&self, relative_roughness: f64) -> f64 {
-        if self.re < 1.0 {
-            return 64.0; // Stokes flow limit
+        // Zero flow has no friction factor.
+        let re = self.re.abs();
+        if re.is_nan() || re == 0.0 {
+            return f64::NAN;
         }
-        if self.re < 2300.0 {
-            // Laminar: f = 64/Re
-            return 64.0 / self.re;
+        if re < 2300.0 {
+            return 64.0 / re;
         }
-        // Turbulent: Swamee-Jain approximation of Colebrook-White
+        // Swamee-Jain, also used in the transitional range where no formula is reliable.
         let e_d = relative_roughness;
-        let term = e_d / 3.7 + 5.74 / self.re.powf(0.9);
+        let term = e_d / 3.7 + 5.74 / re.powf(0.9);
         let log_term = term.abs().log10();
         0.25 / (log_term * log_term)
     }
@@ -77,6 +82,8 @@ pub enum FlowRegime {
     Transitional,
     /// Re ≥ 4000: Turbulent (chaotic, mixing)
     Turbulent,
+    /// The Reynolds number is not a number.
+    Unknown,
 }
 
 impl std::fmt::Display for FlowRegime {
@@ -86,6 +93,7 @@ impl std::fmt::Display for FlowRegime {
             FlowRegime::Laminar => write!(f, "Laminar"),
             FlowRegime::Transitional => write!(f, "Transitional"),
             FlowRegime::Turbulent => write!(f, "Turbulent"),
+            FlowRegime::Unknown => write!(f, "Unknown"),
         }
     }
 }
@@ -95,9 +103,14 @@ impl FlowRegime {
     pub fn description(&self) -> &'static str {
         match self {
             FlowRegime::Creeping => "Viscosity-dominated flow where inertial forces are negligible",
-            FlowRegime::Laminar => "Smooth, orderly flow in parallel layers with no mixing between layers",
+            FlowRegime::Laminar => {
+                "Smooth, orderly flow in parallel layers with no mixing between layers"
+            }
             FlowRegime::Transitional => "Flow alternates between laminar and turbulent states",
-            FlowRegime::Turbulent => "Chaotic flow with strong mixing, vortices, and energy dissipation",
+            FlowRegime::Turbulent => {
+                "Chaotic flow with strong mixing, vortices, and energy dissipation"
+            }
+            FlowRegime::Unknown => "The Reynolds number is not a number",
         }
     }
 
@@ -108,6 +121,7 @@ impl FlowRegime {
             FlowRegime::Laminar => (1.0, 2300.0),
             FlowRegime::Transitional => (2300.0, 4000.0),
             FlowRegime::Turbulent => (4000.0, f64::INFINITY),
+            FlowRegime::Unknown => (f64::NAN, f64::NAN),
         }
     }
 }

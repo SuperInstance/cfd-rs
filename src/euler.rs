@@ -6,7 +6,7 @@
 //! ∂E/∂t + ∇·((E+p)u) = 0  (energy conservation)
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// 2D Euler equation solver for compressible inviscid flow.
 #[derive(Clone, Serialize, Deserialize)]
@@ -43,8 +43,8 @@ impl EulerSolver {
             gamma,
             nx,
             ny,
-            dx: length_x / (nx - 1).max(1) as f64,
-            dy: length_y / (ny - 1).max(1) as f64,
+            dx: length_x / nx.saturating_sub(1).max(1) as f64,
+            dy: length_y / ny.saturating_sub(1).max(1) as f64,
             length_x,
             length_y,
             time: 0.0,
@@ -88,7 +88,13 @@ impl EulerSolver {
     }
 
     /// Initialize a Sod shock tube (1D, placed along x-axis at mid-domain).
-    pub fn init_sod_shock_tube(&mut self, rho_left: f64, p_left: f64, rho_right: f64, p_right: f64) {
+    pub fn init_sod_shock_tube(
+        &mut self,
+        rho_left: f64,
+        p_left: f64,
+        rho_right: f64,
+        p_right: f64,
+    ) {
         let mid = self.nx / 2;
         for j in 0..self.ny {
             for i in 0..self.nx {
@@ -122,15 +128,21 @@ impl EulerSolver {
         let u = self.velocity_x();
         let v = self.velocity_y();
         let cs = self.sound_speed();
-        let mut max_speed: f64 = 1e-10;
+        let (mut fast_x, mut fast_y) = (1e-10f64, 1e-10f64);
         for i in 0..self.density.len() {
-            max_speed = max_speed.max((u[i].abs() + cs[i]).max(v[i].abs() + cs[i]));
+            fast_x = fast_x.max(u[i].abs() + cs[i]);
+            fast_y = fast_y.max(v[i].abs() + cs[i]);
         }
-        cfl * self.dx.min(self.dy) / max_speed
+        cfl / (fast_x / self.dx + fast_y / self.dy)
     }
 
-    /// Advance one step using the Lax-Friedrichs scheme.
+    /// Advance one step using the Lax-Friedrichs scheme, with outflow
+    /// boundaries. Grids smaller than 3 by 3 are left as they are. Impossible
+    /// states (non-positive density) give NaN.
     pub fn step(&mut self, dt: f64) {
+        if self.nx < 3 || self.ny < 3 {
+            return;
+        }
         let nx = self.nx;
         let ny = self.ny;
         let dx = self.dx;
@@ -145,37 +157,26 @@ impl EulerSolver {
         for j in 1..ny - 1 {
             for i in 1..nx - 1 {
                 let k = self.idx(i, j);
-                let rho = self.density[k];
-                let mx = self.momentum_x[k];
-                let my = self.momentum_y[k];
-                let e = self.energy[k];
-                let u = mx / rho;
-                let v = my / rho;
-                let p = (gamma - 1.0) * (e - 0.5 * rho * (u * u + v * v));
-                let etot_p = e + p;
-
                 // Lax-Friedrichs: average of neighbors
                 let kl = self.idx(i - 1, j);
                 let kr = self.idx(i + 1, j);
                 let kb = self.idx(i, j - 1);
                 let kt = self.idx(i, j + 1);
 
-                let avg_rho = 0.25 * (self.density[kl] + self.density[kr] + self.density[kb] + self.density[kt]);
-                let avg_mx = 0.25 * (self.momentum_x[kl] + self.momentum_x[kr] + self.momentum_x[kb] + self.momentum_x[kt]);
-                let avg_my = 0.25 * (self.momentum_y[kl] + self.momentum_y[kr] + self.momentum_y[kb] + self.momentum_y[kt]);
-                let avg_e = 0.25 * (self.energy[kl] + self.energy[kr] + self.energy[kb] + self.energy[kt]);
-
-                // Fluxes in x-direction
-                let flux_rho_x = mx;
-                let flux_mx_x = mx * u + p;
-                let flux_my_x = my * u;
-                let flux_e_x = etot_p * u;
-
-                // Fluxes in y-direction
-                let flux_rho_y = my;
-                let flux_mx_y = mx * v;
-                let flux_my_y = my * v + p;
-                let flux_e_y = etot_p * v;
+                let avg_rho = 0.25
+                    * (self.density[kl] + self.density[kr] + self.density[kb] + self.density[kt]);
+                let avg_mx = 0.25
+                    * (self.momentum_x[kl]
+                        + self.momentum_x[kr]
+                        + self.momentum_x[kb]
+                        + self.momentum_x[kt]);
+                let avg_my = 0.25
+                    * (self.momentum_y[kl]
+                        + self.momentum_y[kr]
+                        + self.momentum_y[kb]
+                        + self.momentum_y[kt]);
+                let avg_e =
+                    0.25 * (self.energy[kl] + self.energy[kr] + self.energy[kb] + self.energy[kt]);
 
                 // Lax-Friedrichs update
                 let dflux_rho_x = (self.momentum_x[kr] - self.momentum_x[kl]) / (2.0 * dx);
@@ -214,14 +215,30 @@ impl EulerSolver {
                     / (2.0 * dy);
                 new_my[k] = avg_my - dt * (dflux_my_x + dflux_my_y);
 
-                // Energy update (simplified)
+                // Energy flux (E + p) u
+                let flux_e = |n: usize, momentum: &DVector<f64>| {
+                    let kinetic = 0.5 * (self.momentum_x[n].powi(2) + self.momentum_y[n].powi(2))
+                        / self.density[n];
+                    let p = (gamma - 1.0) * (self.energy[n] - kinetic);
+                    (self.energy[n] + p) * momentum[n] / self.density[n]
+                };
                 new_e[k] = avg_e
-                    - dt * ((self.momentum_x[kr] * self.energy[kr] / self.density[kr]
-                        - self.momentum_x[kl] * self.energy[kl] / self.density[kl])
+                    - dt * ((flux_e(kr, &self.momentum_x) - flux_e(kl, &self.momentum_x))
                         / (2.0 * dx)
-                        + (self.momentum_y[kt] * self.energy[kt] / self.density[kt]
-                            - self.momentum_y[kb] * self.energy[kb] / self.density[kb])
+                        + (flux_e(kt, &self.momentum_y) - flux_e(kb, &self.momentum_y))
                             / (2.0 * dy));
+            }
+        }
+
+        // Zero-gradient (outflow) boundaries.
+        for field in [&mut new_rho, &mut new_mx, &mut new_my, &mut new_e] {
+            for i in 0..nx {
+                field[i] = field[nx + i];
+                field[(ny - 1) * nx + i] = field[(ny - 2) * nx + i];
+            }
+            for j in 0..ny {
+                field[j * nx] = field[j * nx + 1];
+                field[j * nx + nx - 1] = field[j * nx + nx - 2];
             }
         }
 

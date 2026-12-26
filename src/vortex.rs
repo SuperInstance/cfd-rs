@@ -2,7 +2,7 @@
 //!
 //! Models inviscid vortex dynamics using the Biot-Savart law.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// A single point vortex with position, circulation, and optional core radius.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -44,6 +44,10 @@ impl PointVortex {
         let dx = px - self.x;
         let dy = py - self.y;
         let r2 = dx * dx + dy * dy + self.core_radius * self.core_radius;
+        // A point vortex without a core induces nothing on itself.
+        if r2 == 0.0 {
+            return (0.0, 0.0);
+        }
         let factor = self.circulation / (2.0 * std::f64::consts::PI * r2);
         // Velocity is perpendicular to displacement
         (-factor * dy, factor * dx)
@@ -119,7 +123,8 @@ impl VortexSystem {
 
     /// Add a point vortex with custom core radius.
     pub fn add_vortex_with_core(&mut self, x: f64, y: f64, circulation: f64, core: f64) {
-        self.vortices.push(PointVortex::with_core(x, y, circulation, core));
+        self.vortices
+            .push(PointVortex::with_core(x, y, circulation, core));
     }
 
     /// Compute velocity at a point from all vortices.
@@ -243,8 +248,18 @@ impl VortexSystem {
         if total_gamma.abs() < 1e-12 {
             return (0.0, 0.0);
         }
-        let xc: f64 = self.vortices.iter().map(|v| v.circulation * v.x).sum::<f64>() / total_gamma;
-        let yc: f64 = self.vortices.iter().map(|v| v.circulation * v.y).sum::<f64>() / total_gamma;
+        let xc: f64 = self
+            .vortices
+            .iter()
+            .map(|v| v.circulation * v.x)
+            .sum::<f64>()
+            / total_gamma;
+        let yc: f64 = self
+            .vortices
+            .iter()
+            .map(|v| v.circulation * v.y)
+            .sum::<f64>()
+            / total_gamma;
         (xc, yc)
     }
 }

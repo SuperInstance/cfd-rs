@@ -4,7 +4,7 @@
 //! This tests the Navier-Stokes solver at various Reynolds numbers.
 
 use crate::navier_stokes::NavierStokes2D;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// Lid-driven cavity flow solver.
 #[derive(Clone, Serialize, Deserialize)]
@@ -24,7 +24,7 @@ impl LidDrivenCavity {
     pub fn new(n: usize, reynolds: f64, lid_velocity: f64) -> Self {
         let cavity_size = 1.0;
         // ν = U * L / Re
-        let viscosity = lid_velocity * cavity_size / reynolds;
+        let viscosity = (lid_velocity * cavity_size / reynolds).abs();
         let solver = NavierStokes2D::new(n, n, viscosity, cavity_size, cavity_size);
 
         Self {
@@ -36,6 +36,9 @@ impl LidDrivenCavity {
 
     /// Set the lid velocity boundary condition on the top row.
     pub fn apply_boundary_conditions(&mut self) {
+        if self.solver.nx == 0 || self.solver.ny == 0 {
+            return;
+        }
         let nx = self.solver.nx;
         let ny = self.solver.ny;
 
@@ -84,7 +87,7 @@ impl LidDrivenCavity {
     /// Compute a stable time step based on CFL condition.
     pub fn stable_dt(&self, cfl: f64) -> f64 {
         let dx = self.solver.dx;
-        let max_u = self.lid_velocity;
+        let max_u = self.lid_velocity.abs();
         let nu = self.solver.viscosity;
 
         let dt_adv = cfl * dx / max_u;
@@ -118,8 +121,12 @@ impl LidDrivenCavity {
         v_profile
     }
 
-    /// Find the location and value of the primary vortex center.
+    /// Position and value of the largest vorticity magnitude. Near the lid
+    /// corners this is often not the center of the main eddy.
     pub fn primary_vortex(&self) -> (f64, f64, f64) {
+        if self.solver.nx < 3 || self.solver.ny < 3 {
+            return (0.0, 0.0, 0.0);
+        }
         let nx = self.solver.nx;
         let ny = self.solver.ny;
         let omega = self.solver.vorticity();
