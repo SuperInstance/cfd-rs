@@ -11,7 +11,7 @@ A from-scratch computational fluid dynamics library that solves the fundamental 
 | `navier_stokes` | `NavierStokes1D`, `NavierStokes2D` | Incompressible Navier-Stokes (projection) |
 | `euler` | `EulerSolver` | 2D compressible Euler (Lax-Friedrichs) |
 | `lattice_boltzmann` | `LatticeBoltzmannD2Q9` | D2Q9 Lattice Boltzmann (BGK collision) |
-| `advection_diffusion` | `AdvectionDiffusionSolver` | Advection-diffusion with SUPG stabilization |
+| `advection_diffusion` | `AdvectionDiffusionSolver` | Advection-diffusion (upwind, central) |
 | `vortex` | `PointVortex`, `VortexSheet`, `VortexSystem` | Biot-Savart vortex dynamics (RK2) |
 | `potential` | `StreamFunction`, `VelocityPotential` | Potential flow on a grid |
 | `flow_regime` | `ReynoldsNumber`, `FlowRegime` | Re computation and regime classification |
@@ -21,13 +21,13 @@ A from-scratch computational fluid dynamics library that solves the fundamental 
 
 ```toml
 [dependencies]
-cfd-rs = "0.1"
+cfd-sim = "0.2"
 ```
 
 ## Quick Start
 
 ```rust
-use cfd_rs::*;
+use cfd_sim::*;
 
 // 1D Navier-Stokes (Burgers' equation)
 let mut ns = NavierStokes1D::new(100, 0.01, 1.0);
@@ -64,6 +64,16 @@ cavity.advance(dt, 500, 50);
 cargo test
 ```
 
+## Limits
+
+These are small explicit teaching-grade schemes. They have not been compared
+with published benchmarks, they do not check stability for you, and a step that
+is too large gives growing or NaN values.
+
+## Version history
+
+See [CHANGELOG.md](CHANGELOG.md).
+
 ## License
 
-MIT OR Apache-2.0
+MIT

@@ -9,6 +9,11 @@ pub mod cavity;
 pub mod euler;
 pub mod flow_regime;
 pub mod lattice_boltzmann;
+/// Compiles the README example.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 pub mod navier_stokes;
 pub mod potential;
 pub mod vortex;

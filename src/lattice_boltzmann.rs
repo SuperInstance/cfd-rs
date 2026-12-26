@@ -127,14 +127,17 @@ impl LatticeBoltzmannD2Q9 {
 
     /// Compute macroscopic velocity at a node.
     pub fn velocity_at(&self, i: usize, j: usize) -> (f64, f64) {
+        if self.solid[self.idx(i, j)] {
+            return (0.0, 0.0);
+        }
         let mut rho = 0.0;
         let mut ux = 0.0;
         let mut uy = 0.0;
-        for k in 0..9 {
+        for (k, &(cx, cy)) in D2Q9_VELOCITIES.iter().enumerate() {
             let fk = self.f[self.fidx(k, i, j)];
             rho += fk;
-            ux += D2Q9_VELOCITIES[k].0 as f64 * fk;
-            uy += D2Q9_VELOCITIES[k].1 as f64 * fk;
+            ux += f64::from(cx) * fk;
+            uy += f64::from(cy) * fk;
         }
         if rho > 1e-10 {
             (ux / rho, uy / rho)
@@ -196,33 +199,29 @@ impl LatticeBoltzmannD2Q9 {
 
         // Streaming: f_i(x + c_i, t+1) = f_i(x, t) (post-collision)
         // With bounce-back at domain boundaries
-        let mut f_streamed = vec![0.0; self.f.len()];
-        for j in 0..ny {
-            for i in 0..nx {
-                for k in 0..9 {
-                    let (cx, cy) = D2Q9_VELOCITIES[k];
-                    let ni = i as i32 + cx;
-                    let nj = j as i32 + cy;
-                    if ni >= 0 && ni < nx as i32 && nj >= 0 && nj < ny as i32 {
-                        f_streamed[k * nx * ny + nj as usize * nx + ni as usize] =
-                            f_new[k * nx * ny + j * nx + i];
-                    } else {
-                        // Bounce-back at domain boundaries
-                        let opp = D2Q9_OPPOSITE[k];
-                        f_streamed[opp * nx * ny + j * nx + i] = f_new[k * nx * ny + j * nx + i];
-                    }
-                }
-            }
-        }
-
-        // Bounce-back for solid nodes
+        // Half-way bounce-back at walls and obstacles: what would enter one
+        // returns to where it came from, reversed. Solid cells keep their values,
+        // so the total is conserved.
+        let mut f_streamed = f_new.clone();
         for j in 0..ny {
             for i in 0..nx {
                 if self.solid[self.idx(i, j)] {
-                    for k in 0..9 {
-                        let opp = D2Q9_OPPOSITE[k];
-                        f_streamed[self.fidx(k, i, j)] = f_new[self.fidx(opp, i, j)];
-                    }
+                    continue;
+                }
+                for (k, &(cx, cy)) in D2Q9_VELOCITIES.iter().enumerate() {
+                    let ni = i as i64 + i64::from(cx);
+                    let nj = j as i64 + i64::from(cy);
+                    let open = ni >= 0
+                        && ni < nx as i64
+                        && nj >= 0
+                        && nj < ny as i64
+                        && !self.solid[self.idx(ni as usize, nj as usize)];
+                    let to = if open {
+                        self.fidx(k, ni as usize, nj as usize)
+                    } else {
+                        self.fidx(D2Q9_OPPOSITE[k], i, j)
+                    };
+                    f_streamed[to] = f_new[self.fidx(k, i, j)];
                 }
             }
         }

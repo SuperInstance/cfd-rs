@@ -1,8 +1,9 @@
 [package]
 name = "cfd-sim"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+license = "MIT"
+exclude = ["AGENT.md", "memory/", ".github/"]
 description = "Computational Fluid Dynamics in Rust — Navier-Stokes, Lattice Boltzmann D2Q9, Euler equations, vortex methods"
 repository = "https://github.com/SuperInstance/cfd-rs"
 

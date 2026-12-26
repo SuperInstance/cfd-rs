@@ -44,6 +44,10 @@ impl PointVortex {
         let dx = px - self.x;
         let dy = py - self.y;
         let r2 = dx * dx + dy * dy + self.core_radius * self.core_radius;
+        // A point vortex without a core induces nothing on itself.
+        if r2 == 0.0 {
+            return (0.0, 0.0);
+        }
         let factor = self.circulation / (2.0 * std::f64::consts::PI * r2);
         // Velocity is perpendicular to displacement
         (-factor * dy, factor * dx)

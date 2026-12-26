@@ -3,7 +3,7 @@
 //! Implements finite-difference discretization of the incompressible
 //! Navier-Stokes equations for viscous fluid flow.
 
-use nalgebra::{DMatrix, DVector};
+use nalgebra::DVector;
 use serde::{Deserialize, Serialize};
 
 /// 1D Navier-Stokes solver (Burgers' equation as simplified model).
@@ -29,7 +29,7 @@ impl NavierStokes1D {
         Self {
             velocity: DVector::zeros(n),
             viscosity,
-            dx: length / (n - 1) as f64,
+            dx: length / n.saturating_sub(1).max(1) as f64,
             length,
             time: 0.0,
         }
@@ -55,19 +55,17 @@ impl NavierStokes1D {
 
     /// Compute the CFL-stable time step.
     pub fn stable_dt(&self, cfl: f64) -> f64 {
-        let max_vel = self
-            .velocity
-            .iter()
-            .cloned()
-            .fold(0.0f64, f64::max)
-            .max(1e-10);
-        let dt_adv = cfl * self.dx / max_vel;
-        let dt_diff = 0.5 * self.dx * self.dx / self.viscosity.max(1e-20);
-        dt_adv.min(dt_diff)
+        let max_vel = self.velocity.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let carry = max_vel / self.dx;
+        let spread = 2.0 * self.viscosity / (self.dx * self.dx);
+        1.0 / (carry / cfl + spread).max(1e-10)
     }
 
     /// Advance one time step using explicit finite differences.
     pub fn step(&mut self, dt: f64) {
+        if self.velocity.len() < 3 {
+            return;
+        }
         let n = self.velocity.len();
         let mut new_vel = self.velocity.clone();
         let dx = self.dx;
@@ -161,8 +159,8 @@ impl NavierStokes2D {
             viscosity,
             nx,
             ny,
-            dx: length_x / (nx - 1).max(1) as f64,
-            dy: length_y / (ny - 1).max(1) as f64,
+            dx: length_x / nx.saturating_sub(1).max(1) as f64,
+            dy: length_y / ny.saturating_sub(1).max(1) as f64,
             length_x,
             length_y,
             time: 0.0,
@@ -202,6 +200,9 @@ impl NavierStokes2D {
 
     /// Compute the divergence of the velocity field.
     pub fn divergence(&self) -> DVector<f64> {
+        if self.nx < 3 || self.ny < 3 {
+            return DVector::zeros(self.nx * self.ny);
+        }
         let n = self.nx * self.ny;
         let mut div = DVector::zeros(n);
         let dx = self.dx;
@@ -228,6 +229,9 @@ impl NavierStokes2D {
 
     /// Compute vorticity ω = ∂v/∂x - ∂u/∂y.
     pub fn vorticity(&self) -> DVector<f64> {
+        if self.nx < 3 || self.ny < 3 {
+            return DVector::zeros(self.nx * self.ny);
+        }
         let n = self.nx * self.ny;
         let mut omega = DVector::zeros(n);
         let dx = self.dx;
@@ -278,6 +282,9 @@ impl NavierStokes2D {
 
     /// Advance one time step using the projection method.
     pub fn step(&mut self, dt: f64, pressure_iters: usize) {
+        if self.nx < 3 || self.ny < 3 || dt.is_nan() || dt <= 0.0 {
+            return;
+        }
         let dx = self.dx;
         let dy = self.dy;
         let nu = self.viscosity;
