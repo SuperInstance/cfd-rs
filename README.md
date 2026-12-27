@@ -74,6 +74,11 @@ is too large gives growing or NaN values.
 
 See [CHANGELOG.md](CHANGELOG.md).
 
+## Links
+
+- API docs: https://docs.rs/cfd-sim
+- crates.io: https://crates.io/crates/cfd-sim
+
 ## License
 
 MIT
