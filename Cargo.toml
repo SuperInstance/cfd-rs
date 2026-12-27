@@ -5,6 +5,11 @@ edition = "2021"
 license = "MIT"
 exclude = ["AGENT.md", "memory/", ".github/"]
 description = "Computational Fluid Dynamics in Rust — Navier-Stokes, Lattice Boltzmann D2Q9, Euler equations, vortex methods"
+homepage = "https://github.com/SuperInstance/cfd-rs"
+documentation = "https://docs.rs/cfd-sim"
+readme = "README.md"
+keywords = ["cfd", "navier-stokes", "lattice-boltzmann", "fluid-dynamics", "simulation"]
+categories = ["science", "simulation", "mathematics"]
 repository = "https://github.com/SuperInstance/cfd-rs"
 
 [dependencies]
