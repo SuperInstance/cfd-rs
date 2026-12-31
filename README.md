@@ -8,7 +8,8 @@ A from-scratch computational fluid dynamics library that solves the fundamental 
 
 | Module | Solver | Method |
 |---|---|---|
-| `navier_stokes` | `NavierStokes1D`, `NavierStokes2D` | Incompressible Navier-Stokes (projection) |
+| `navier_stokes` | `NavierStokes1D` | 1-D Burgers' equation (advection–diffusion, the reduced model) |
+| `navier_stokes` | `NavierStokes2D` | 2-D incompressible Navier-Stokes (projection) |
 | `euler` | `EulerSolver` | 2D compressible Euler (Lax-Friedrichs) |
 | `lattice_boltzmann` | `LatticeBoltzmannD2Q9` | D2Q9 Lattice Boltzmann (BGK collision) |
 | `advection_diffusion` | `AdvectionDiffusionSolver` | Advection-diffusion (upwind, central) |

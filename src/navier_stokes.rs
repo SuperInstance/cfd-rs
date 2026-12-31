@@ -1,7 +1,9 @@
 //! 1D and 2D Navier-Stokes equation solvers.
 //!
-//! Implements finite-difference discretization of the incompressible
-//! Navier-Stokes equations for viscous fluid flow.
+//! `NavierStokes1D` solves the reduced 1-D Burgers' equation
+//! (∂u/∂t + u·∂u/∂x = ν·∂²u/∂x²). `NavierStokes2D` discretizes the
+//! incompressible Navier-Stokes equations on a staggered grid with the
+//! projection method.
 
 use nalgebra::DVector;
 use serde::{Deserialize, Serialize};
